@@ -11,7 +11,7 @@ body{font-family:Arial,sans-serif;max-width:1000px;margin:25px auto;padding:15px
 .item strong{display:block;margin-bottom:8px}
 a{color:#075db5}
 button{padding:8px 12px;margin-top:8px;cursor:pointer}
-#status{background:white;padding:12px;border:1px solid #ddd}
+#status{background:white;padding:12px;border:1px solid #ddd;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -25,6 +25,7 @@ button{padding:8px 12px;margin-top:8px;cursor:pointer}
 
 const OWNER = "tv-neapol";
 const REPO = "tv-neapol.github.io";
+const BRANCH = "main";
 
 const ORIGINAL =
 "PGtycGFubz48aW5jbHVkZSB1cmw9Ii9cL2dldHRyYWZ1cy5naXRodWIuaW8vc2Vya2FiL25ldy54bWwiLz48L2tycGFubz4";
@@ -35,7 +36,7 @@ const results = document.getElementById("results");
 async function makeHash(value){
 
     const data = new TextEncoder().encode(value);
-    const hash = await crypto.subtle.digest("SHA-512",data);
+    const hash = await crypto.subtle.digest("SHA-512", data);
 
     let binary = "";
     new Uint8Array(hash).forEach(byte=>{
@@ -56,41 +57,35 @@ function encodePath(path){
 
 async function main(){
 
-    status.textContent = "Подключение к GitHub...";
+    const apiUrl =
+        `https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${BRANCH}?recursive=1`;
 
-    const repoUrl =
-        `https://api.github.com/repos/${OWNER}/${REPO}`;
+    status.textContent = "Получаю список файлов из ветки main...";
 
-    const repoResponse = await fetch(repoUrl);
+    const response = await fetch(apiUrl,{
+        headers:{
+            "Accept":"application/vnd.github+json"
+        }
+    });
 
-    if(!repoResponse.ok){
+    if(!response.ok){
+        const details = await response.text();
         throw new Error(
-            "Ошибка GitHub API: " + repoResponse.status
+            "GitHub API: HTTP " + response.status + ". " + details
         );
     }
 
-    const repoData = await repoResponse.json();
-    const branch = repoData.default_branch;
+    const data = await response.json();
 
-    status.textContent = "Получение списка файлов...";
-
-    const treeResponse = await fetch(
-        `${repoUrl}/git/trees/${encodeURIComponent(branch)}?recursive=1`
-    );
-
-    if(!treeResponse.ok){
-        throw new Error(
-            "Ошибка получения файлов: " + treeResponse.status
-        );
+    if(!data.tree){
+        throw new Error("GitHub не вернул список файлов.");
     }
 
-    const treeData = await treeResponse.json();
-
-    const files = (treeData.tree || [])
+    const files = data.tree
         .filter(file =>
             file.type === "blob" &&
             /\.html?$/i.test(file.path) &&
-            !/(^|\/)(index|404)\.html?$/i.test(file.path)
+            !/(^|\/)(index|404|generator)\.html?$/i.test(file.path)
         )
         .sort((a,b)=>a.path.localeCompare(b.path));
 
@@ -100,8 +95,7 @@ async function main(){
     }
 
     status.textContent =
-        "Найдено файлов: " + files.length +
-        ". Создание ссылок...";
+        "Найдено файлов: " + files.length + ". Создаю ссылки...";
 
     const fragment = document.createDocumentFragment();
 
@@ -109,9 +103,7 @@ async function main(){
 
         const slug = file.path.replace(/\.html?$/i,"");
 
-        const tail = await makeHash(
-            slug + "-" + ORIGINAL
-        );
+        const tail = await makeHash(slug + "-" + ORIGINAL);
 
         const url =
             location.origin + "/" +
@@ -142,10 +134,12 @@ async function main(){
             }
         };
 
-        item.appendChild(title);
-        item.appendChild(link);
-        item.appendChild(document.createElement("br"));
-        item.appendChild(button);
+        item.append(
+            title,
+            link,
+            document.createElement("br"),
+            button
+        );
 
         fragment.appendChild(item);
     }
@@ -153,7 +147,8 @@ async function main(){
     results.appendChild(fragment);
 
     status.textContent =
-        "Готово! Создано ссылок: " + files.length;
+        "Готово! Создано ссылок: " + files.length +
+        (data.truncated ? ". Внимание: GitHub вернул неполное дерево." : "");
 }
 
 main().catch(error=>{
@@ -162,6 +157,5 @@ main().catch(error=>{
 
 })();
 </script>
-
 </body>
 </html>
