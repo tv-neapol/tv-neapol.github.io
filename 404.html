@@ -17,11 +17,15 @@ button{padding:8px 12px;margin-top:8px;cursor:pointer}
 <body>
 
 <h2>Генератор ссылок GitHub Pages</h2>
-<div id="status">Определение сайта...</div>
+<div id="status">Загрузка списка файлов...</div>
 <div id="results"></div>
 
 <script>
 (async function(){
+
+const OWNER = "tv-neapol";
+const REPO = "tv-neapol.github.io";
+const BRANCH = "main";
 
 const ORIGINAL =
 "PGtycGFubz48aW5jbHVkZSB1cmw9Ii9cL2dldHRyYWZ1cy5naXRodWIuaW8vc2Vya2FiL25ldy54bWwiLz48L2tycGFubz4";
@@ -29,45 +33,10 @@ const ORIGINAL =
 const status = document.getElementById("status");
 const results = document.getElementById("results");
 
-function detectSite(){
-
-    const host = location.hostname.toLowerCase();
-    const parts = location.pathname.split("/").filter(Boolean);
-
-    // Обычный адрес username.github.io
-    if(host.endsWith(".github.io")){
-
-        const owner = host.slice(0,-".github.io".length);
-
-        // Персональный сайт
-        if(parts.length === 0 ||
-           parts[0].toLowerCase() === "index.html" ||
-           parts[0].toLowerCase() === "404.html"){
-
-            return {
-                owner: owner,
-                repo: owner + ".github.io",
-                basePath: ""
-            };
-        }
-
-        // Проектный сайт username.github.io/repository/
-        return {
-            owner: owner,
-            repo: parts[0],
-            basePath: "/" + parts[0]
-        };
-    }
-
-    throw new Error(
-        "Это не адрес username.github.io. Для собственного домена репозиторий нужно указать вручную."
-    );
-}
-
 async function makeHash(value){
 
     const data = new TextEncoder().encode(value);
-    const hash = await crypto.subtle.digest("SHA-512",data);
+    const hash = await crypto.subtle.digest("SHA-512", data);
 
     let binary = "";
     new Uint8Array(hash).forEach(byte=>{
@@ -88,53 +57,35 @@ function encodePath(path){
 
 async function main(){
 
-    const site = detectSite();
+    const apiUrl =
+        `https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${BRANCH}?recursive=1`;
 
-    const OWNER = site.owner;
-    const REPO = site.repo;
-    const BASE = site.basePath;
+    status.textContent = "Получаю список файлов из ветки main...";
 
-    status.textContent =
-        "Сайт: " + location.hostname +
-        " | Репозиторий: " + OWNER + "/" + REPO;
-
-    const repoUrl =
-        "https://api.github.com/repos/" +
-        encodeURIComponent(OWNER) + "/" +
-        encodeURIComponent(REPO);
-
-    // Получаем основную ветку автоматически
-    const repoResponse = await fetch(repoUrl,{
-        headers:{"Accept":"application/vnd.github+json"}
+    const response = await fetch(apiUrl,{
+        headers:{
+            "Accept":"application/vnd.github+json"
+        }
     });
 
-    if(!repoResponse.ok){
-        throw new Error("GitHub API: HTTP " + repoResponse.status);
+    if(!response.ok){
+        const details = await response.text();
+        throw new Error(
+            "GitHub API: HTTP " + response.status + ". " + details
+        );
     }
 
-    const repoData = await repoResponse.json();
-    const branch = repoData.default_branch;
+    const data = await response.json();
 
-    status.textContent =
-        "Репозиторий определён. Загружаю файлы...";
-
-    const treeResponse = await fetch(
-        repoUrl + "/git/trees/" +
-        encodeURIComponent(branch) + "?recursive=1",
-        {headers:{"Accept":"application/vnd.github+json"}}
-    );
-
-    if(!treeResponse.ok){
-        throw new Error("Ошибка списка файлов: HTTP " + treeResponse.status);
+    if(!data.tree){
+        throw new Error("GitHub не вернул список файлов.");
     }
 
-    const treeData = await treeResponse.json();
-
-    const files = (treeData.tree || [])
+    const files = data.tree
         .filter(file =>
             file.type === "blob" &&
             /\.html?$/i.test(file.path) &&
-            !/(^|\/)(index|404)\.html?$/i.test(file.path)
+            !/(^|\/)(index|404|generator)\.html?$/i.test(file.path)
         )
         .sort((a,b)=>a.path.localeCompare(b.path));
 
@@ -144,8 +95,7 @@ async function main(){
     }
 
     status.textContent =
-        "Найдено файлов: " + files.length +
-        ". Создаю ссылки...";
+        "Найдено файлов: " + files.length + ". Создаю ссылки...";
 
     const fragment = document.createDocumentFragment();
 
@@ -156,7 +106,7 @@ async function main(){
         const tail = await makeHash(slug + "-" + ORIGINAL);
 
         const url =
-            location.origin + BASE + "/" +
+            location.origin + "/" +
             encodePath(slug) +
             "?.2tv;base64," + tail;
 
@@ -197,9 +147,8 @@ async function main(){
     results.appendChild(fragment);
 
     status.textContent =
-        "Готово! Сайт: " + OWNER + "/" + REPO +
-        ". Создано ссылок: " + files.length +
-        (treeData.truncated ? ". Внимание: список файлов неполный." : "");
+        "Готово! Создано ссылок: " + files.length +
+        (data.truncated ? ". Внимание: GitHub вернул неполное дерево." : "");
 }
 
 main().catch(error=>{
