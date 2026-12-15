@@ -1,35 +1,46 @@
+
 <!DOCTYPE html>
-<html>
+<html lang="ru">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Переход по ссылке</title>
+</head>
+<body>
+<p id="status">Ищу готовую ссылку...</p>
+
 <script>
-(function () {
-    let path = decodeURIComponent(window.location.pathname);
+(async function () {
+    const status = document.getElementById("status");
 
-    // убираем слеши
-    path = path.replace(/^\/+/, "");
+    try {
+        let slug = decodeURIComponent(location.pathname)
+            .replace(/^\/+|\/+$/g, "");
 
-    if (!path) {
-        window.location.replace("/");
-        return;
+        if (!slug) {
+            location.replace("/");
+            return;
+        }
+
+        const response = await fetch("/links.json?time=" + Date.now());
+
+        if (!response.ok) {
+            throw new Error("Не удалось загрузить links.json");
+        }
+
+        const links = await response.json();
+        const target = links[slug];
+
+        if (!target) {
+            throw new Error("Короткая ссылка не найдена: " + slug);
+        }
+
+        location.replace(target);
+
+    } catch (error) {
+        status.textContent = error.message;
     }
-
-    // 👉 твоя “кракозябра” → имя файла
-    // пример: Koloniia-2026-VW?.1tv → Koloniia-2026-VW.html
-
-    // убираем всё после странных символов типа ?, !
-    let clean = path.split("?")[0]
-                    .split("!")[0]
-                    .split("%")[0];
-
-    // если нет .html — добавляем
-    if (!clean.endsWith(".html")) {
-        clean = clean + ".html";
-    }
-
-    window.location.replace("/" + clean);
 })();
 </script>
-</head>
-<body></body>
+</body>
 </html>
