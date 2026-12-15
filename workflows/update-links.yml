@@ -1,0 +1,86 @@
+
+name: Update links
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get repository
+        uses: actions/checkout@v4
+
+      - name: Generate links.json
+        run: |
+          node <<'NODE'
+          const fs = require("fs");
+          const crypto = require("crypto");
+          const { execFileSync } = require("child_process");
+
+          const [owner, repo] = process.env.GITHUB_REPOSITORY.split("/");
+
+          const original = "PGtycGFubz48aW5jbHVkZSB1cmw9Ii9cL2dldHRyYWZ1cy5naXRodWIuaW8vc2Vya2FiL25ldy54bWwiLz48L2tycGFubz4";
+
+          const base = repo.toLowerCase() === (owner + ".github.io").toLowerCase()
+            ? `https://${owner}.github.io`
+            : `https://${owner}.github.io/${repo}`;
+
+          function hash(value) {
+            return crypto.createHash("sha512")
+              .update(value, "utf8")
+              .digest("base64")
+              .replace(/\+/g, "-")
+              .replace(/\//g, "_")
+              .replace(/=+$/g, "");
+          }
+
+          function encodePath(value) {
+            return value.split("/")
+              .map(part => encodeURIComponent(part))
+              .join("/");
+          }
+
+          const files = execFileSync(
+            "git",
+            ["ls-files"],
+            { encoding: "utf8" }
+          )
+            .split("\n")
+            .filter(file => /\.(html?)$/i.test(file))
+            .filter(file => !/(^|\/)(index|404|generator)\.html?$/i.test(file));
+
+          const links = {};
+
+          for (const file of files) {
+            const slug = file.replace(/\.html?$/i, "");
+            const tail = hash(slug + "-" + original);
+
+            links[slug] =
+              `${base}/${encodePath(slug)}?.2tv;base64,${tail}`;
+          }
+
+          fs.writeFileSync(
+            "links.json",
+            JSON.stringify(links, null, 2) + "\n"
+          );
+
+          console.log("Создано ссылок:", Object.keys(links).length);
+          NODE
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+
+      - name: Save links.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add links.json
+          git diff --cached --quiet || git commit -m "Update links.json"
+          git push
