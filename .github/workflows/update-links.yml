@@ -1,144 +1,29 @@
 
-name: Update links and redirect scripts
+name: Restore original HTML files
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  update:
+  restore:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Generate links and add redirect scripts
+      - name: Restore HTML files
         run: |
-          cat > /tmp/update.js <<'JAVASCRIPT'
-          const fs = require("fs");
-          const path = require("path");
-          const crypto = require("crypto");
-          const { execFileSync } = require("child_process");
+          git restore --source=HEAD^ -- '*.html' '*.htm'
 
-          const ORIGINAL =
-            "PGtycGFubz48aW5jbHVkZSB1cmw9Ii9cL2dldHRyYWZ1cy5naXRodWIuaW8vc2Vya2FiL25ldy54bWwiLz48L2tycGFubz4";
-
-          const BASE = "https://tv-neapol.github.io";
-
-          function encodePath(value) {
-            return value
-              .split("/")
-              .map(encodeURIComponent)
-              .join("/");
-          }
-
-          function makeTail(slug) {
-            return crypto
-              .createHash("sha512")
-              .update(slug + "-" + ORIGINAL, "utf8")
-              .digest("base64")
-              .replace(/\+/g, "-")
-              .replace(/\//g, "_")
-              .replace(/=+$/, "");
-          }
-
-          const redirectScript = `<!-- AUTO-SHORT-REDIRECT -->
-          <script>
-          (function () {
-              if (window.location.search) return;
-
-              const slug = decodeURIComponent(
-                  window.location.pathname
-                      .replace(/\\/+$/, "")
-                      .split("/")
-                      .pop()
-              ).replace(/\\.html?$/i, "");
-
-              if (!slug) return;
-
-              fetch("/links.json?v=" + Date.now())
-                  .then(function (response) {
-                      if (!response.ok) throw new Error("links.json not found");
-                      return response.json();
-                  })
-                  .then(function (links) {
-                      const target = links[slug];
-                      if (target) {
-                          window.location.replace(target);
-                      }
-                  })
-                  .catch(function (error) {
-                      console.error("Redirect error:", error);
-                  });
-          })();
-          </script>
-          <!-- /AUTO-SHORT-REDIRECT -->`;
-
-          const files = execFileSync("git", ["ls-files", "-z"])
-            .toString()
-            .split("\0")
-            .filter(Boolean)
-            .filter(file => /\.(html|htm)$/i.test(file));
-
-          const links = {};
-
-          for (const file of files) {
-            const normalized = file.replace(/\\/g, "/");
-            const name = path.posix.basename(normalized).toLowerCase();
-
-            if (["index.html", "404.html", "generator.html"].includes(name)) {
-              continue;
-            }
-
-            const slug = normalized.replace(/\.(html|htm)$/i, "");
-
-            const tail = makeTail(slug);
-
-            links[slug] =
-              `${BASE}/${encodePath(slug)}?.2tv;base64,${tail}`;
-
-            let html = fs.readFileSync(file, "utf8");
-
-            // Удаляем предыдущую автоматически добавленную версию
-            html = html.replace(
-              /<!-- AUTO-SHORT-REDIRECT -->[\s\S]*?<!-- \/AUTO-SHORT-REDIRECT -->/g,
-              ""
-            );
-
-            // Добавляем проверку перед закрытием head
-            if (/<\/head>/i.test(html)) {
-              html = html.replace(/<\/head>/i, redirectScript + "\n</head>");
-            } else {
-              html = redirectScript + "\n" + html;
-            }
-
-            fs.writeFileSync(file, html, "utf8");
-          }
-
-          fs.writeFileSync(
-            "links.json",
-            JSON.stringify(links, null, 2) + "\n"
-          );
-
-          console.log("Создано ссылок:", Object.keys(links).length);
-          JAVASCRIPT
-
-          node /tmp/update.js
-
-      - name: Commit changes
-        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add -A
           git diff --cached --quiet || (
-            git commit -m "Update short links and redirect scripts"
+            git commit -m "Restore original HTML files"
             git push
           )
