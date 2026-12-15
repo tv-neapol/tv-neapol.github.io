@@ -23,10 +23,38 @@ button{padding:8px 12px;margin-top:8px;cursor:pointer}
 <script>
 (async function(){
 
-const OWNER = "tv-neapol";
-const REPO = "tv-neapol.github.io";
-const BRANCH = "main";
+// АВТОМАТИЧЕСКОЕ ОПРЕДЕЛЕНИЕ GITHUB
+function detectGitHub(){
 
+    const host = location.hostname.toLowerCase();
+    const parts = location.pathname.split("/").filter(Boolean);
+
+    if(!host.endsWith(".github.io")){
+        throw new Error("Не удалось определить GitHub Pages по адресу сайта.");
+    }
+
+    const owner = host.slice(0,-".github.io".length);
+
+    let repo;
+    let basePath = "";
+
+    if(parts.length === 0 ||
+       parts[0].toLowerCase() === "404.html"){
+
+        repo = owner + ".github.io";
+
+    }else{
+
+        repo = parts[0];
+        basePath = "/" + repo;
+    }
+
+    return {OWNER:owner,REPO:repo,BASE:basePath};
+}
+
+const {OWNER,REPO,BASE} = detectGitHub();
+
+// Остальной рабочий код сохранён
 const ORIGINAL =
 "PGtycGFubz48aW5jbHVkZSB1cmw9Ii9cL2dldHRyYWZ1cy5naXRodWIuaW8vc2Vya2FiL25ldy54bWwiLz48L2tycGFubz4";
 
@@ -57,10 +85,22 @@ function encodePath(path){
 
 async function main(){
 
+    const repoResponse = await fetch(
+        `https://api.github.com/repos/${OWNER}/${REPO}`,
+        {headers:{"Accept":"application/vnd.github+json"}}
+    );
+
+    if(!repoResponse.ok){
+        throw new Error("GitHub API: HTTP " + repoResponse.status);
+    }
+
+    const repoData = await repoResponse.json();
+    const BRANCH = repoData.default_branch;
+
     const apiUrl =
         `https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${BRANCH}?recursive=1`;
 
-    status.textContent = "Получаю список файлов из ветки main...";
+    status.textContent = "Получаю список файлов из " + OWNER + "/" + REPO;
 
     const response = await fetch(apiUrl,{
         headers:{
@@ -106,7 +146,7 @@ async function main(){
         const tail = await makeHash(slug + "-" + ORIGINAL);
 
         const url =
-            location.origin + "/" +
+            location.origin + BASE + "/" +
             encodePath(slug) +
             "?.2tv;base64," + tail;
 
