@@ -4,79 +4,41 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GitHub URL Generator</title>
+<title>Генератор ссылок</title>
 <style>
-body{font-family:Arial,sans-serif;max-width:1000px;margin:30px auto;padding:0 15px;background:#f5f5f5;color:#222}
-h2{font-size:22px}
-#status{padding:12px;background:#fff;border:1px solid #ddd;margin:15px 0}
-.item{background:#fff;border:1px solid #ddd;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+body{font-family:Arial,sans-serif;max-width:1000px;margin:25px auto;padding:15px;background:#f5f5f5;color:#222}
+.item{background:white;padding:12px;margin:10px 0;border:1px solid #ddd;overflow-wrap:anywhere}
 .item strong{display:block;margin-bottom:8px}
-.item a{color:#075db5}
-button{padding:7px 12px;margin-top:8px;cursor:pointer}
+a{color:#075db5}
+button{padding:8px 12px;margin-top:8px;cursor:pointer}
+#status{background:white;padding:12px;border:1px solid #ddd}
 </style>
 </head>
 <body>
 
 <h2>Генератор ссылок GitHub Pages</h2>
-<div id="status">Загружаю список HTML-файлов...</div>
+<div id="status">Загрузка списка файлов...</div>
 <div id="results"></div>
 
 <script>
 (async function(){
 
-// Для обычного адреса username.github.io эти параметры оставь пустыми.
-// Для собственного домена укажи владельца и название репозитория.
-const OWNER_OVERRIDE = "";
-const REPO_OVERRIDE = "";
+const OWNER = "tv-neapol";
+const REPO = "tv-neapol.github.io";
 
-// Исходная строка для формирования хэша
 const ORIGINAL =
 "PGtycGFubz48aW5jbHVkZSB1cmw9Ii9cL2dldHRyYWZ1cy5naXRodWIuaW8vc2Vya2FiL25ldy54bWwiLz48L2tycGFubz4";
 
 const status = document.getElementById("status");
 const results = document.getElementById("results");
 
-function detectRepository(){
-
-    const host = location.hostname;
-    const parts = location.pathname.split("/").filter(Boolean);
-
-    let owner = OWNER_OVERRIDE;
-    let repo = REPO_OVERRIDE;
-
-    if(!owner || !repo){
-
-        if(!host.endsWith(".github.io")){
-            throw new Error(
-                "Не удалось определить репозиторий. Заполни OWNER_OVERRIDE и REPO_OVERRIDE в коде."
-            );
-        }
-
-        owner = host.replace(".github.io","");
-
-        if(parts.length){
-            repo = parts[0];
-        }else{
-            repo = owner + ".github.io";
-        }
-    }
-
-    const pagesPrefix =
-        repo === owner + ".github.io" ? "" : "/" + repo;
-
-    return {owner,repo,pagesPrefix};
-}
-
-async function sha512Base64Url(value){
+async function makeHash(value){
 
     const data = new TextEncoder().encode(value);
-
     const hash = await crypto.subtle.digest("SHA-512",data);
 
-    const bytes = new Uint8Array(hash);
-
     let binary = "";
-    bytes.forEach(byte => {
+    new Uint8Array(hash).forEach(byte=>{
         binary += String.fromCharCode(byte);
     });
 
@@ -88,61 +50,49 @@ async function sha512Base64Url(value){
 
 function encodePath(path){
     return path.split("/")
-        .map(part => encodeURIComponent(part))
+        .map(part=>encodeURIComponent(part))
         .join("/");
 }
 
 async function main(){
 
-    const {owner,repo,pagesPrefix} = detectRepository();
+    status.textContent = "Подключение к GitHub...";
 
-    status.textContent =
-        "Репозиторий: " + owner + "/" + repo +
-        ". Получаю список файлов...";
+    const repoUrl =
+        `https://api.github.com/repos/${OWNER}/${REPO}`;
 
-    // Получаем основную информацию о репозитории
-    const repoResponse = await fetch(
-        "https://api.github.com/repos/" +
-        encodeURIComponent(owner) + "/" +
-        encodeURIComponent(repo)
-    );
+    const repoResponse = await fetch(repoUrl);
 
     if(!repoResponse.ok){
         throw new Error(
-            "GitHub API не смог открыть репозиторий. Проверь OWNER и REPO."
+            "Ошибка GitHub API: " + repoResponse.status
         );
     }
 
     const repoData = await repoResponse.json();
     const branch = repoData.default_branch;
 
-    // Получаем дерево всех файлов, включая вложенные папки
+    status.textContent = "Получение списка файлов...";
+
     const treeResponse = await fetch(
-        "https://api.github.com/repos/" +
-        encodeURIComponent(owner) + "/" +
-        encodeURIComponent(repo) +
-        "/git/trees/" + encodeURIComponent(branch) +
-        "?recursive=1"
+        `${repoUrl}/git/trees/${encodeURIComponent(branch)}?recursive=1`
     );
 
     if(!treeResponse.ok){
-        throw new Error("Не удалось получить список файлов репозитория.");
+        throw new Error(
+            "Ошибка получения файлов: " + treeResponse.status
+        );
     }
 
     const treeData = await treeResponse.json();
 
-    if(treeData.truncated){
-        status.textContent =
-            "GitHub вернул неполный список файлов. Результат может быть неполным.";
-    }
-
     const files = (treeData.tree || [])
-        .filter(item =>
-            item.type === "blob" &&
-            /\.html?$/i.test(item.path) &&
-            !/(^|\/)(index|404)\.html?$/i.test(item.path)
+        .filter(file =>
+            file.type === "blob" &&
+            /\.html?$/i.test(file.path) &&
+            !/(^|\/)(index|404)\.html?$/i.test(file.path)
         )
-        .sort((a,b) => a.path.localeCompare(b.path));
+        .sort((a,b)=>a.path.localeCompare(b.path));
 
     if(!files.length){
         status.textContent = "HTML-файлы не найдены.";
@@ -150,66 +100,63 @@ async function main(){
     }
 
     status.textContent =
-        "Найдено HTML-файлов: " + files.length +
-        ". Создаю ссылки...";
+        "Найдено файлов: " + files.length +
+        ". Создание ссылок...";
 
     const fragment = document.createDocumentFragment();
 
     for(const file of files){
 
-        // Убираем расширение .html или .htm
         const slug = file.path.replace(/\.html?$/i,"");
 
-        // Один и тот же путь всегда даёт одинаковый хвост
-        const seed = slug + "-" + ORIGINAL;
+        const tail = await makeHash(
+            slug + "-" + ORIGINAL
+        );
 
-        const tail = await sha512Base64Url(seed);
-
-        const finalUrl =
-            location.origin +
-            pagesPrefix + "/" +
+        const url =
+            location.origin + "/" +
             encodePath(slug) +
             "?.2tv;base64," + tail;
 
-        const block = document.createElement("div");
-        block.className = "item";
+        const item = document.createElement("div");
+        item.className = "item";
 
-        const name = document.createElement("strong");
-        name.textContent = file.path;
+        const title = document.createElement("strong");
+        title.textContent = file.path;
 
         const link = document.createElement("a");
-        link.href = finalUrl;
+        link.href = url;
         link.target = "_blank";
         link.rel = "noopener";
-        link.textContent = finalUrl;
+        link.textContent = url;
 
-        const copy = document.createElement("button");
-        copy.textContent = "Копировать ссылку";
+        const button = document.createElement("button");
+        button.textContent = "Копировать ссылку";
 
-        copy.addEventListener("click",async function(){
+        button.onclick = async ()=>{
             try{
-                await navigator.clipboard.writeText(finalUrl);
-                copy.textContent = "Скопировано";
-            }catch(e){
-                copy.textContent = "Не удалось скопировать";
+                await navigator.clipboard.writeText(url);
+                button.textContent = "Скопировано";
+            }catch(error){
+                button.textContent = "Ошибка копирования";
             }
-        });
+        };
 
-        block.appendChild(name);
-        block.appendChild(link);
-        block.appendChild(document.createElement("br"));
-        block.appendChild(copy);
+        item.appendChild(title);
+        item.appendChild(link);
+        item.appendChild(document.createElement("br"));
+        item.appendChild(button);
 
-        fragment.appendChild(block);
+        fragment.appendChild(item);
     }
 
     results.appendChild(fragment);
 
     status.textContent =
-        "Готово. Создано ссылок: " + files.length;
+        "Готово! Создано ссылок: " + files.length;
 }
 
-main().catch(error => {
+main().catch(error=>{
     status.textContent = "Ошибка: " + error.message;
 });
 
