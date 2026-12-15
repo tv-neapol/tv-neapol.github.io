@@ -169,7 +169,38 @@
         <script src="https://pl30916834.effectivecpmnetwork.com/77/e8/f6/77e8f6162815d3e1bbf64de84916f0da.js"></script>
         
         
-    </head>
+    <!-- AUTO-SHORT-REDIRECT -->
+<script>
+(function () {
+    if (window.location.search) return;
+
+    const slug = decodeURIComponent(
+        window.location.pathname
+            .replace(/\/+$/, "")
+            .split("/")
+            .pop()
+    ).replace(/\.html?$/i, "");
+
+    if (!slug) return;
+
+    fetch("/links.json?v=" + Date.now())
+        .then(function (response) {
+            if (!response.ok) throw new Error("links.json not found");
+            return response.json();
+        })
+        .then(function (links) {
+            const target = links[slug];
+            if (target) {
+                window.location.replace(target);
+            }
+        })
+        .catch(function (error) {
+            console.error("Redirect error:", error);
+        });
+})();
+</script>
+<!-- /AUTO-SHORT-REDIRECT -->
+</head>
 
     <body style="background: #141414;">
         
