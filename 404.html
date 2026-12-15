@@ -27,7 +27,6 @@ button{padding:8px 12px;margin-top:8px;cursor:pointer}
 function detectGitHub(){
 
     const host = location.hostname.toLowerCase();
-    const parts = location.pathname.split("/").filter(Boolean);
 
     if(!host.endsWith(".github.io")){
         throw new Error("Не удалось определить GitHub Pages по адресу сайта.");
@@ -35,26 +34,16 @@ function detectGitHub(){
 
     const owner = host.slice(0,-".github.io".length);
 
-    let repo;
-    let basePath = "";
-
-    if(parts.length === 0 ||
-       parts[0].toLowerCase() === "404.html"){
-
-        repo = owner + ".github.io";
-
-    }else{
-
-        repo = parts[0];
-        basePath = "/" + repo;
-    }
+    // Для корневого сайта username.github.io
+    // имя репозитория всегда username.github.io
+    const repo = owner + ".github.io";
+    const basePath = "";
 
     return {OWNER:owner,REPO:repo,BASE:basePath};
 }
 
 const {OWNER,REPO,BASE} = detectGitHub();
 
-// Остальной рабочий код сохранён
 const ORIGINAL =
 "PGtycGFubz48aW5jbHVkZSB1cmw9Ii9cL2dldHRyYWZ1cy5naXRodWIuaW8vc2Vya2FiL25ldy54bWwiLz48L2tycGFubz4";
 
@@ -85,13 +74,16 @@ function encodePath(path){
 
 async function main(){
 
+    status.textContent = "Подключение к " + OWNER + "/" + REPO;
+
     const repoResponse = await fetch(
         `https://api.github.com/repos/${OWNER}/${REPO}`,
         {headers:{"Accept":"application/vnd.github+json"}}
     );
 
     if(!repoResponse.ok){
-        throw new Error("GitHub API: HTTP " + repoResponse.status);
+        const details = await repoResponse.text();
+        throw new Error("GitHub API: HTTP " + repoResponse.status + ". " + details);
     }
 
     const repoData = await repoResponse.json();
@@ -103,16 +95,12 @@ async function main(){
     status.textContent = "Получаю список файлов из " + OWNER + "/" + REPO;
 
     const response = await fetch(apiUrl,{
-        headers:{
-            "Accept":"application/vnd.github+json"
-        }
+        headers:{"Accept":"application/vnd.github+json"}
     });
 
     if(!response.ok){
         const details = await response.text();
-        throw new Error(
-            "GitHub API: HTTP " + response.status + ". " + details
-        );
+        throw new Error("GitHub API: HTTP " + response.status + ". " + details);
     }
 
     const data = await response.json();
