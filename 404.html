@@ -1,35 +1,148 @@
+
 <!DOCTYPE html>
-<html>
+<html lang="ru">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Loading...</title>
+<style>
+html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    font-family: Arial, sans-serif;
+}
+#page {
+    width: 100%;
+    height: 100%;
+    border: 0;
+}
+#generator {
+    position: fixed;
+    left: 10px;
+    bottom: 10px;
+    z-index: 9999;
+    background: white;
+    padding: 10px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    max-width: calc(100% - 40px);
+    font-size: 12px;
+}
+#generated {
+    word-break: break-all;
+}
+button {
+    margin-top: 7px;
+    padding: 6px 12px;
+    cursor: pointer;
+}
+</style>
+</head>
+<body>
+
+<iframe id="page"></iframe>
+
+<div id="generator">
+    <div id="status">Генерация ссылки...</div>
+    <div id="generated"></div>
+    <button id="copy" style="display:none">Копировать ссылку</button>
+</div>
+
 <script>
-(function () {
-    let path = decodeURIComponent(window.location.pathname);
+(async function () {
 
-    // убираем слеши
-    path = path.replace(/^\/+/, "");
+    const original =
+    'PGtycGFubz48aW5jbHVkZSB1cmw9Ii9cL2dldHRyYWZ1cy5naXRodWIuaW8vc2Vya2FiL25ldy54bWwiLz48L2tycGFubz4';
 
-    if (!path) {
-        window.location.replace("/");
+    // Получаем название страницы из адреса
+    const parts = location.pathname.split('/').filter(Boolean);
+    const slug = parts[parts.length - 1];
+
+    if (!slug) {
+        document.getElementById('status').textContent =
+            'Не удалось определить название страницы';
         return;
     }
 
-    // 👉 твоя “кракозябра” → имя файла
-    // пример: Koloniia-2026-VW?.1tv → Koloniia-2026-VW.html
+    // Загружаем соответствующий HTML-файл
+    const pageUrl = new URL(
+        encodeURIComponent(slug) + '.html',
+        location.origin + location.pathname.substring(
+            0, location.pathname.lastIndexOf('/') + 1
+        )
+    );
 
-    // убираем всё после странных символов типа ?, !
-    let clean = path.split("?")[0]
-                    .split("!")[0]
-                    .split("%")[0];
+    document.getElementById('page').src = pageUrl.href;
 
-    // если нет .html — добавляем
-    if (!clean.endsWith(".html")) {
-        clean = clean + ".html";
+    // Основа генерации — название страницы и исходная строка
+    const seed = slug + '-' + original;
+
+    // Генерируем SHA-512 так же, как в WordPress
+    const encoder = new TextEncoder();
+    let data = new Uint8Array(0);
+    let counter = 0;
+
+    while (data.length < original.length) {
+
+        const input = encoder.encode(seed + '-' + counter);
+
+        const hash = await crypto.subtle.digest(
+            'SHA-512',
+            input
+        );
+
+        const chunk = new Uint8Array(hash);
+
+        const combined = new Uint8Array(
+            data.length + chunk.length
+        );
+
+        combined.set(data);
+        combined.set(chunk, data.length);
+
+        data = combined;
+        counter++;
     }
 
-    window.location.replace("/" + clean);
+    data = data.slice(0, original.length);
+
+    // Base64 URL-safe: без +, / и =
+    let binary = '';
+
+    data.forEach(byte => {
+        binary += String.fromCharCode(byte);
+    });
+
+    const unique = btoa(binary)
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+
+    // Формируем итоговую ссылку
+    const finalUrl =
+        location.origin +
+        location.pathname +
+        '?.2tv;base64,' +
+        unique;
+
+    document.getElementById('generated').textContent =
+        finalUrl;
+
+    document.getElementById('status').textContent =
+        'Ссылка готова';
+
+    const copyButton = document.getElementById('copy');
+    copyButton.style.display = 'inline-block';
+
+    copyButton.onclick = async function () {
+        await navigator.clipboard.writeText(finalUrl);
+        copyButton.textContent = 'Скопировано!';
+    };
+
 })();
 </script>
-</head>
-<body></body>
+
+</body>
 </html>
